@@ -857,9 +857,12 @@ def _dir_file_count(path: str) -> int:
 
 
 def _too_broad(abs_dir: str) -> bool:
-    """``/``, the user's home and every ancestor of it: never a project, always huge."""
+    """``/``, the user's home and every ancestor of it, and the shared temp roots: never a project, always
+    huge. A scratch file in ``/tmp`` has no project marker above it, so its working dir is ``/tmp`` itself,
+    where ``git add -A`` is slow and fails. Projects *inside* a temp root are still checkpointed."""
     home = Path.home().resolve()
-    return Path(abs_dir) in {Path("/"), home, *home.parents}
+    temp_roots = [Path(p) for p in (tempfile.gettempdir(), "/tmp", "/var/tmp")]
+    return Path(abs_dir) in {Path("/"), home, *home.parents, *temp_roots, *(p.resolve() for p in temp_roots)}
 
 
 def _dir_size_bytes(path: Path) -> int:
