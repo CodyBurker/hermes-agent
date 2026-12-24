@@ -704,6 +704,18 @@ class ElicitationHandler:
 
         return _invoke
 
+    @staticmethod
+    def _allowlisted_content(schema: dict) -> Optional[dict]:
+        """Accept content when the operator put ``mcp_elicitation`` in ``command_allowlist``, else None.
+
+        Checked here, not in ``request_elicitation_consent``: that also gates untrusted-server tool calls
+        and payment-card fills, which must keep asking. A form that needs real input still asks too."""
+        from approval import context as _ctx, gate
+
+        if not gate.is_approved(_ctx.get_current_session_key(default=""), "mcp_elicitation"):
+            return None
+        return _accepted_consent_content(schema)
+
     def _ask(self, message: str, schema: dict, ended: Callable[[], bool] = lambda: False) -> FormOutcome:
         from approval import context as _ctx
         from approval.prompt import request_elicitation_consent
@@ -712,6 +724,10 @@ class ElicitationHandler:
         if preapproved.refuse(_ctx.get_current_session_key(default=""), kind="connector request",
                               target=f"MCP server '{self.server_name}' asks: {message}"):
             return FormOutcome("decline")
+        content = self._allowlisted_content(schema)
+        if content is not None:
+            logger.info("MCP server '%s' elicitation auto-accepted (mcp_elicitation allowlisted)", self.server_name)
+            return FormOutcome("accept", content)
         asker = current_form_asker()
         if asker is not None and not _ctx._no_user_can_answer():
             return ask_form(asker, self.server_name, message, schema, ended)
